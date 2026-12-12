@@ -1,4 +1,5 @@
 #import "Config8BP.h"
+#import <UIKit/UIKit.h>
 
 NSNotificationName const kConfigDidChangeNotification8BP = @"com.8bp420.config.changed";
 static NSString * const kPref8BP = @"com.8bp420.cfg.";
@@ -49,8 +50,8 @@ static NSString * const kPref8BP = @"com.8bp420.cfg.";
 - (BOOL)showGuideline { return [self b:@"showGuideline" def:YES]; }
 - (void)setShowGuideline:(BOOL)v { [self setB:v k:@"showGuideline"]; }
 
-- (NSInteger)maxCushionBounces { return MAX(1, MIN(4, [self i:@"maxCushionBounces" def:3])); }
-- (void)setMaxCushionBounces:(NSInteger)v { [self setI:MAX(1, MIN(4, v)) k:@"maxCushionBounces"]; }
+- (NSInteger)maxCushionBounces { return MAX((NSInteger)1, MIN((NSInteger)4, [self i:@"maxCushionBounces" def:3])); }
+- (void)setMaxCushionBounces:(NSInteger)v { [self setI:MAX((NSInteger)1, MIN((NSInteger)4, v)) k:@"maxCushionBounces"]; }
 
 - (BOOL)showGhostBall { return [self b:@"showGhostBall" def:YES]; }
 - (void)setShowGhostBall:(BOOL)v { [self setB:v k:@"showGhostBall"]; }
@@ -115,7 +116,6 @@ static NSString * const kPref8BP = @"com.8bp420.cfg.";
         CGRect r = CGRectFromString(s);
         if (r.size.width > 0.2 && r.size.height > 0.2) return r;
     }
-    // Default landscape 8 Ball Pool playing surface proportions (user can refine with Calibrate Table)
     return CGRectMake(0.13, 0.22, 0.74, 0.64);
 }
 

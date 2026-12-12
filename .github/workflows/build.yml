@@ -13,44 +13,58 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode and iOS SDK info
-        run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-path
-
-      - name: Locate files and compile 8bp420.dylib (arm64)
+      - name: Compile 8bp420.dylib (arm64)
         run: |
           set -euo pipefail
-          echo "=== Repository files ==="
-          find . -maxdepth 3 -not -path "./.git*"
 
-          if [ -z "$(find . -maxdepth 4 -name 'Makefile' -not -path './.git/*')" ]; then
-            ZIP_FILE="$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | sort | tail -n 1 || true)"
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Extracting $ZIP_FILE..."
-              mkdir -p _extracted
-              unzip -o "$ZIP_FILE" -d _extracted
-            fi
-          fi
-
-          MAKEFILE_PATH="$(find . -maxdepth 4 \( -name 'Makefile' -o -name 'Makefile.txt' \) -not -path './.git/*' | head -n 1 || true)"
-          if [ -z "$MAKEFILE_PATH" ]; then
-            echo "::error::Makefile not found. Upload 8bp-420-suite-v2.zip to the repository root."
+          TWEAK_FILE="$(find . -maxdepth 4 -name 'Tweak8BP.mm' -not -path './.git/*' | head -n 1 || true)"
+          if [ -z "$TWEAK_FILE" ]; then
+            echo "::error::Tweak8BP.mm not found in repository."
             exit 1
           fi
 
-          BUILD_ROOT="$(dirname "$MAKEFILE_PATH")"
-          MAKEFILE_NAME="$(basename "$MAKEFILE_PATH")"
-          echo "Building from $BUILD_ROOT using $MAKEFILE_NAME"
+          SRC_DIR="$(dirname "$TWEAK_FILE")"
+          echo "Found sources in: $SRC_DIR"
 
-          cd "$BUILD_ROOT"
-          make -f "$MAKEFILE_NAME" clean
-          make -f "$MAKEFILE_NAME"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          CXX="$(xcrun --sdk iphoneos --find clang++)"
+          mkdir -p build output
 
-          mkdir -p "$GITHUB_WORKSPACE/output"
-          cp build/8bp420.dylib "$GITHUB_WORKSPACE/output/8bp420.dylib"
-          file "$GITHUB_WORKSPACE/output/8bp420.dylib"
-          otool -L "$GITHUB_WORKSPACE/output/8bp420.dylib"
+          COMMON_FLAGS=(
+            -std=c++20
+            -arch arm64
+            -isysroot "$SDK"
+            -miphoneos-version-min=15.0
+            -O2
+            -fvisibility=hidden
+            -Wall -Wextra -Wno-unused-parameter
+            -I "$SRC_DIR"
+          )
+
+          for f in "$SRC_DIR"/*.mm; do
+            [ -f "$f" ] || continue
+            echo "Compiling $f"
+            "$CXX" -x objective-c++ -fobjc-arc "${COMMON_FLAGS[@]}" -c "$f" -o "build/$(basename "$f").o"
+          done
+
+          for f in "$SRC_DIR"/*.cpp; do
+            [ -f "$f" ] || continue
+            echo "Compiling $f"
+            "$CXX" -x c++ "${COMMON_FLAGS[@]}" -c "$f" -o "build/$(basename "$f").o"
+          done
+
+          "$CXX" -dynamiclib -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 \
+            -install_name @rpath/8bp420.dylib \
+            -framework Foundation \
+            -framework UIKit \
+            -framework QuartzCore \
+            -framework CoreGraphics \
+            -framework Security \
+            build/*.o -o output/8bp420.dylib
+
+          codesign --force --sign - output/8bp420.dylib
+          file output/8bp420.dylib
+          otool -L output/8bp420.dylib
 
       - name: Upload 8bp420.dylib artifact
         uses: actions/upload-artifact@v4
